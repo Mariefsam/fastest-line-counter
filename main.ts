@@ -21,6 +21,11 @@ const text: string = readFileSync(`${inputDir}/${name}`).toString("utf8");
 let total = 0;
 let bestLine = "";
 let bestCount = 0;
+// UTF-8 bytes of bestLine, cached so a tie-break allocates one Buffer
+// (for the challenger) instead of two. Byte order, not UTF-16 `<`:
+// JS `<` puts a character above U+FFFF before one from U+E000-U+FFFF,
+// but byte order puts it after. Only used on ties, so it is rare.
+let bestBuf: Buffer = Buffer.alloc(0);
 const counts = new Map<string, number>();
 
 if (text.length > 0) {
@@ -37,8 +42,13 @@ if (text.length > 0) {
     if (c > bestCount) {
       bestCount = c;
       bestLine = line;
-    } else if (c === bestCount && byteLess(line, bestLine)) {
+      bestBuf = Buffer.from(line, "utf8");
+    } else if (
+      c === bestCount &&
+      Buffer.compare(Buffer.from(line, "utf8"), bestBuf) < 0
+    ) {
       bestLine = line;
+      bestBuf = Buffer.from(line, "utf8");
     }
   }
 }
@@ -48,10 +58,3 @@ writeFileSync(
   `${outputDir}/${id}.out`,
   `${total}\n${counts.size}\n${bestLine} ${bestCount}\n`,
 );
-
-// Compare two strings by their UTF-8 bytes, not by UTF-16 code units:
-// JS `<` puts a character above U+FFFF before one from U+E000-U+FFFF,
-// but byte order puts it after. Only used on ties, so it is rare.
-function byteLess(a: string, b: string): boolean {
-  return Buffer.compare(Buffer.from(a, "utf8"), Buffer.from(b, "utf8")) < 0;
-}
